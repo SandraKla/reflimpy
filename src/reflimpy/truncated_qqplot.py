@@ -1,15 +1,21 @@
 """Reference-limit estimation using a truncated Q-Q plot."""
 
+from __future__ import annotations
+
 import math
 import warnings
 from collections.abc import Sequence
 from numbers import Real
 from statistics import NormalDist
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from ._rounding import adjust_digits
 from ._statistics import lognorm
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
 
 
 def truncated_qqplot(
@@ -18,8 +24,20 @@ def truncated_qqplot(
     perc_trunc: float = 2.5,
     n_min: int = 200,
     apply_rounding: bool = True,
+    *,
+    plot_it: bool = False,
+    ax: Axes | None = None,
+    main: str = "Q-Q plot",
+    xlab: str = "theoretical quantiles",
+    ylab: str = "sample quantiles",
 ) -> dict[str, object]:
-    """Estimate reference limits from truncated positive data."""
+    """Estimate reference limits from truncated positive data.
+
+    Set plot_it=True to draw on the supplied Matplotlib axes or a new
+    figure. Call plt.show() or save the figure after plotting. Lognormal
+    fits use log coordinates with tick labels in the original units.
+    Plotting does not change the returned result or distribution flag.
+    """
     try:
         values = np.asarray(x_trunc, dtype=float)
     except (TypeError, ValueError) as error:
@@ -68,6 +86,9 @@ def truncated_qqplot(
 
     if not isinstance(apply_rounding, bool):
         raise TypeError("apply_rounding must be a boolean")
+
+    if not isinstance(plot_it, bool):
+        raise TypeError("plot_it must be a boolean")
 
     if values.size < n_min:
         warnings.warn(
@@ -140,13 +161,32 @@ def truncated_qqplot(
             "upper_lim": upper_limit,
         }
 
-    if apply_rounding:
+    if apply_rounding or plot_it:
         digits = int(
             adjust_digits(float(np.median(original_values)))[
                 "digits"
             ]
         )
+
+    if apply_rounding:
         result["lower_lim"] = round(result["lower_lim"], digits)
         result["upper_lim"] = round(result["upper_lim"], digits)
+
+    if plot_it:
+        from ._plotting import plot_truncated_qqplot
+
+        plot_truncated_qqplot(
+            theoretical_quantiles,
+            sample_quantiles,
+            slope=slope,
+            intercept=intercept,
+            limits=(result["lower_lim"], result["upper_lim"]),
+            lognormal=lognormal,
+            digits=digits,
+            ax=ax,
+            main=main,
+            xlab=xlab,
+            ylab=ylab,
+        )
 
     return {"result": result, "lognormal": lognormal}
