@@ -44,6 +44,34 @@ Use `main`, `xlab`, and `ylab` to customize the title and axis labels.
 For lognormal data, the fit uses natural logarithms and the y-axis labels
 and reference limits show the original units.
 
+## Reference interval histogram
+
+With the same plotting extra, run `python examples/plot_ri_hist.py` to
+display two fits and save the figure to `examples/ri_hist.png`.
+To plot the Q-Q estimate from the example above:
+
+```python
+from reflimpy import ri_hist
+
+fit = estimate["result"]
+summary = ri_hist(
+    values,
+    lognormal=True,
+    stats=(fit["mean_log"], fit["sd_log"]),
+    limits=(fit["lower_lim"], fit["upper_lim"]),
+    percent_normal=sample["percent_normal"],
+)
+plt.show()
+```
+
+Use the original measurements for the histogram. For a normal fit use
+`lognormal=False` and `stats=(fit["mean"], fit["sd"])`. The blue curve
+shows the fitted density scaled by `percent_normal / 100`. The dashed red
+curve shows the positive part of the observed density minus the unscaled
+fit. Supply `targets=(lower, upper)` to compare limits and color the
+tolerance bands. The returned `summary["interpretation"]` gives the deviation
+of each limit or `None` for each when targets are omitted.
+
 ## Development
 
 Install the package in editable mode with its test dependencies:

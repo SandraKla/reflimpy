@@ -1,5 +1,7 @@
 """Matplotlib helpers for reference-limit plots."""
 
+from collections.abc import Sequence
+
 import numpy as np
 
 try:
@@ -10,6 +12,16 @@ except ModuleNotFoundError as error:
     raise ImportError(
         "Plotting requires Matplotlib. Install reflimpy[plot]."
     ) from error
+
+
+def _get_axes(ax: Axes | None) -> Axes:
+    if ax is None:
+        from matplotlib import pyplot as plt
+
+        _, ax = plt.subplots()
+    elif not isinstance(ax, Axes):
+        raise TypeError("ax must be a Matplotlib Axes or None")
+    return ax
 
 
 def plot_truncated_qqplot(
@@ -27,12 +39,7 @@ def plot_truncated_qqplot(
     ylab: str,
 ) -> None:
     """Draw the fitted line and reported limits on the regression scale."""
-    if ax is None:
-        from matplotlib import pyplot as plt
-
-        _, ax = plt.subplots()
-    elif not isinstance(ax, Axes):
-        raise TypeError("ax must be a Matplotlib Axes or None")
+    ax = _get_axes(ax)
 
     z = np.array([-1.96, 1.96])
     positions = np.asarray(limits)
@@ -85,3 +92,79 @@ def plot_truncated_qqplot(
             ax.set_yticks(np.log(visible), labels=[f"{t:g}" for t in visible])
         else:
             ax.yaxis.set_major_formatter(lambda y, _: f"{np.exp(y):g}")
+
+
+def plot_ri_hist(
+    edges: np.ndarray,
+    heights: np.ndarray,
+    grid: np.ndarray,
+    observed: np.ndarray,
+    fitted: np.ndarray,
+    *,
+    percent_normal: float,
+    limits: Sequence[float],
+    tolerance: dict[str, float],
+    colors: dict[str, str],
+    targets: Sequence[float] | None,
+    target_tolerance: dict[str, float] | None,
+    digits: int,
+    main: str,
+    xlab: str,
+    ax: Axes | None,
+) -> None:
+    """Draw the histogram, three density curves and tolerance bands."""
+    ax = _get_axes(ax)
+    peak = observed.max()
+    scaled = fitted * (percent_normal / 100)
+    ax.bar(
+        edges[:-1], heights, width=np.diff(edges), align="edge",
+        facecolor="white", edgecolor="0.75", linewidth=0.8,
+    )
+
+    def bands(bounds: dict[str, float], palette: dict[str, str] | None = None):
+        for side in ("lower", "upper"):
+            left = bounds[f"{side}_lim_low"]
+            right = bounds[f"{side}_lim_upp"]
+            color = palette[f"{side}_limit"] if palette else "grey"
+            color = {"grey": "0.7", "green": "lime"}.get(color, color)
+            ax.fill_between(
+                [left, right], 0, 0.8 * peak, color=color, alpha=0.5,
+                linewidth=0,
+            )
+
+    if target_tolerance is not None:
+        bands(target_tolerance)
+    bands(tolerance, colors)
+
+    ax.plot(grid, observed, color="black", linestyle=":", linewidth=0.9)
+    ax.plot(grid, scaled, color="blue", linewidth=1.5)
+    # reflimR subtracts the unscaled fitted density, not the blue curve.
+    ax.plot(
+        grid, np.maximum(observed - fitted, 0),
+        color="red", linestyle="--", linewidth=0.9,
+    )
+
+    def markers(pair: Sequence[float], style: str, height: float, color: str):
+        ax.vlines(
+            pair, 0, 0.8 * peak, color="black", linestyles=style, linewidth=0.9,
+        )
+        for value in pair:
+            label = np.format_float_positional(round(float(value), digits), trim="-")
+            ax.text(
+                value, height * peak, label, ha="center", va="center",
+                color=color, clip_on=True,
+            )
+
+    markers(limits, "--", 0.85, "black")
+    if targets is not None:
+        markers(targets, "-", 0.92, "0.55")
+
+    # R graphics pads each axis by four percent of its range.
+    pad = 0.04 * (edges[-1] - edges[0])
+    top = max(peak, scaled.max())
+    ax.set_title(main, fontweight="bold", pad=10)
+    ax.set(
+        xlabel=xlab, yticks=[],
+        xlim=(edges[0] - pad, edges[-1] + pad),
+        ylim=(-0.04 * top, 1.04 * top),
+    )
